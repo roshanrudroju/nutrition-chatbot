@@ -1,3 +1,4 @@
+import os
 from typing import Optional
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -51,20 +52,43 @@ app = FastAPI(
 # CORS
 # ============================================================
 
+allowed_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
+
+frontend_url = os.getenv(
+    "FRONTEND_URL"
+)
+
+
+if frontend_url:
+    allowed_origins.append(
+        frontend_url.rstrip("/")
+    )
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
+    allow_origins=
+        allowed_origins,
+
+    allow_credentials=
+        True,
+
+    allow_methods=[
+        "*",
     ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+
+    allow_headers=[
+        "*",
+    ],
 )
 
 
 # ============================================================
-# ROOT / HEALTH
+# ROOT
 # ============================================================
 
 @app.get("/")
@@ -78,6 +102,10 @@ def root():
     }
 
 
+# ============================================================
+# HEALTH
+# ============================================================
+
 @app.get("/health")
 def health():
     return {
@@ -87,7 +115,7 @@ def health():
 
 
 # ============================================================
-# HELPER
+# PROFILE HELPER
 # ============================================================
 
 def profile_to_dict(
@@ -156,6 +184,7 @@ def create_profile(
             profile.dietary_preference,
     )
 
+
     db.add(
         user
     )
@@ -165,6 +194,7 @@ def create_profile(
     db.refresh(
         user
     )
+
 
     return {
         "message":
@@ -201,6 +231,7 @@ def get_profile(
         .first()
     )
 
+
     if not user:
         raise HTTPException(
             status_code=404,
@@ -208,6 +239,7 @@ def get_profile(
                 "User profile not found."
             ),
         )
+
 
     return profile_to_dict(
         user
@@ -239,6 +271,7 @@ def update_profile(
         .first()
     )
 
+
     if not user:
         raise HTTPException(
             status_code=404,
@@ -246,6 +279,7 @@ def update_profile(
                 "User profile not found."
             ),
         )
+
 
     user.age = (
         profile.age
@@ -275,11 +309,13 @@ def update_profile(
         profile.dietary_preference
     )
 
+
     db.commit()
 
     db.refresh(
         user
     )
+
 
     return {
         "message":
@@ -318,6 +354,7 @@ def chat(
         .first()
     )
 
+
     if not user:
         raise HTTPException(
             status_code=404,
@@ -327,10 +364,6 @@ def chat(
         )
 
 
-    # --------------------------------------------------------
-    # INTENT
-    # --------------------------------------------------------
-
     intent, confidence = (
         classify_intent(
             request.message
@@ -338,20 +371,12 @@ def chat(
     )
 
 
-    # --------------------------------------------------------
-    # ENTITY EXTRACTION
-    # --------------------------------------------------------
-
     entities = (
         extract_entities(
             request.message
         )
     )
 
-
-    # --------------------------------------------------------
-    # RESPONSE
-    # --------------------------------------------------------
 
     response = (
         generate_response(
@@ -361,25 +386,20 @@ def chat(
     )
 
 
-    # --------------------------------------------------------
-    # SAVE CONVERSATION
-    # --------------------------------------------------------
+    conversation = Conversation(
+        user_id=
+            request.user_id,
 
-    conversation = (
-        Conversation(
-            user_id=
-                request.user_id,
+        message=
+            request.message,
 
-            message=
-                request.message,
+        intent=
+            intent,
 
-            intent=
-                intent,
-
-            response=
-                response,
-        )
+        response=
+            response,
     )
+
 
     db.add(
         conversation
@@ -427,6 +447,7 @@ def get_conversations(
         )
         .first()
     )
+
 
     if not user:
         raise HTTPException(
@@ -499,6 +520,7 @@ def clear_conversations(
         .first()
     )
 
+
     if not user:
         raise HTTPException(
             status_code=404,
@@ -553,6 +575,7 @@ def bmi(
             ),
         )
 
+
     if height_cm <= 0:
         raise HTTPException(
             status_code=400,
@@ -594,6 +617,7 @@ def calories(
             ),
         )
 
+
     if weight_kg <= 0:
         raise HTTPException(
             status_code=400,
@@ -601,6 +625,7 @@ def calories(
                 "Weight must be greater than zero."
             ),
         )
+
 
     if height_cm <= 0:
         raise HTTPException(
@@ -611,26 +636,24 @@ def calories(
         )
 
 
-    return (
-        calculate_calorie_requirement(
-            age=
-                age,
+    return calculate_calorie_requirement(
+        age=
+            age,
 
-            sex=
-                sex,
+        sex=
+            sex,
 
-            weight_kg=
-                weight_kg,
+        weight_kg=
+            weight_kg,
 
-            height_cm=
-                height_cm,
+        height_cm=
+            height_cm,
 
-            activity_level=
-                activity_level,
+        activity_level=
+            activity_level,
 
-            goal=
-                goal,
-        )
+        goal=
+            goal,
     )
 
 
@@ -645,19 +668,9 @@ def meal_plan(
     dietary_preference:
         Optional[str] = None,
 ):
-    """
-    Original meal-plan endpoint.
-
-    Kept so the existing frontend/dashboard
-    remains compatible while the weekly
-    planner is introduced.
-    """
-
-    return (
-        create_daily_meal_plan(
-            dietary_preference=
-                dietary_preference
-        )
+    return create_daily_meal_plan(
+        dietary_preference=
+            dietary_preference
     )
 
 
@@ -674,26 +687,6 @@ def weekly_meal_plan(
         get_db
     ),
 ):
-    """
-    Generate a personalized seven-day
-    meal plan using the stored profile.
-
-    Uses:
-
-    - age
-    - sex
-    - weight
-    - height
-    - activity level
-    - nutrition goal
-    - dietary preference
-    """
-
-
-    # --------------------------------------------------------
-    # FIND USER
-    # --------------------------------------------------------
-
     user = (
         db.query(
             UserProfile
@@ -714,10 +707,6 @@ def weekly_meal_plan(
             ),
         )
 
-
-    # --------------------------------------------------------
-    # VALIDATE PROFILE
-    # --------------------------------------------------------
 
     if user.age <= 0:
         raise HTTPException(
@@ -749,55 +738,45 @@ def weekly_meal_plan(
         )
 
 
-    # --------------------------------------------------------
-    # GENERATE WEEK
-    # --------------------------------------------------------
-
     try:
-        plan = (
-            create_weekly_meal_plan(
-                age=
-                    user.age,
+        return create_weekly_meal_plan(
+            age=
+                user.age,
 
-                sex=
-                    user.sex,
+            sex=
+                user.sex,
 
-                weight_kg=
-                    user.weight_kg,
+            weight_kg=
+                user.weight_kg,
 
-                height_cm=
-                    user.height_cm,
+            height_cm=
+                user.height_cm,
 
-                activity_level=
-                    user.activity_level,
+            activity_level=
+                user.activity_level,
 
-                goal=
-                    user.goal,
+            goal=
+                user.goal,
 
-                dietary_preference=(
-                    user.dietary_preference
-                    or "standard"
-                ),
+            dietary_preference=(
+                user.dietary_preference
+                or "standard"
+            ),
 
-                user_id=
-                    user.id,
-            )
+            user_id=
+                user.id,
         )
-
-        return plan
 
 
     except ValueError as error:
         raise HTTPException(
             status_code=400,
-            detail=str(
-                error
-            ),
+            detail=
+                str(error),
         )
 
 
     except Exception as error:
-
         print(
             "Weekly meal plan error:",
             error
